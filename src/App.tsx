@@ -15,6 +15,7 @@ import Settings from "./pages/dashboard/Settings";
 import BrandLayout from "./components/brand-dashboard/BrandLayout";
 import BrandOverview from "./pages/brand/BrandOverview";
 import MyCampaigns from "./pages/brand/MyCampaigns";
+import CreateCampaign from "./pages/brand/CreateCampaign";
 import SubmissionsReview from "./pages/brand/SubmissionsReview";
 import BrandPayouts from "./pages/brand/BrandPayouts";
 import BrandAnalytics from "./pages/brand/BrandAnalytics";
@@ -40,6 +41,9 @@ const App = () => (
             <Route path="analytics" element={<Analytics />} />
             <Route path="settings" element={<Settings />} />
           </Route>
+
+          {/* Brand Campaign Creation - Standalone */}
+          <Route path="/brand/campaigns/new" element={<CreateCampaign />} />
 
           {/* Brand Dashboard Routes */}
           <Route path="/brand" element={<BrandLayout />}>
