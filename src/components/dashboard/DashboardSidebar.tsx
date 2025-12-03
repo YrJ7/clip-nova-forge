@@ -1,4 +1,4 @@
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { 
   LayoutDashboard, 
   Compass, 
@@ -10,6 +10,7 @@ import {
   Zap
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/useAuth";
 
 const navItems = [
   { icon: LayoutDashboard, label: "Overview", path: "/dashboard" },
@@ -22,6 +23,16 @@ const navItems = [
 
 const DashboardSidebar = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, signOut } = useAuth();
+
+  const handleLogout = async () => {
+    await signOut();
+    navigate("/");
+  };
+
+  const displayName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "User";
+  const initials = displayName.slice(0, 2).toUpperCase();
 
   return (
     <aside className="fixed left-0 top-0 h-screen w-64 bg-card border-r border-border flex flex-col z-50">
@@ -71,13 +82,16 @@ const DashboardSidebar = () => {
       <div className="p-4 border-t border-border">
         <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
           <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center">
-            <span className="text-sm font-bold text-primary-foreground">JD</span>
+            <span className="text-sm font-bold text-primary-foreground">{initials}</span>
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-foreground truncate">John Doe</p>
+            <p className="text-sm font-medium text-foreground truncate">{displayName}</p>
             <p className="text-xs text-muted-foreground">Creator</p>
           </div>
-          <button className="p-2 hover:bg-muted rounded-lg transition-colors">
+          <button 
+            onClick={handleLogout}
+            className="p-2 hover:bg-muted rounded-lg transition-colors"
+          >
             <LogOut className="w-4 h-4 text-muted-foreground hover:text-destructive" />
           </button>
         </div>

@@ -57,7 +57,7 @@ const HeroSection = () => {
               </p>
 
               <Button variant="neon" size="xl" className="w-full max-w-xs mx-auto group" asChild>
-                <Link to="/dashboard">
+                <Link to="/auth">
                   LET'S GET TRENDING
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </Link>
@@ -97,7 +97,7 @@ const HeroSection = () => {
               </p>
 
               <Button variant="neon" size="xl" className="w-full max-w-xs mx-auto group" asChild>
-                <Link to="/brand">
+                <Link to="/auth">
                   TELL ME ABOUT IT
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </Link>
