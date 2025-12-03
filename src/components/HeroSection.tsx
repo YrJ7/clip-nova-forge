@@ -96,9 +96,11 @@ const HeroSection = () => {
                 <span className="neon-text">SEEN BY MILLIONS</span>."
               </p>
 
-              <Button variant="neon" size="xl" className="w-full max-w-xs mx-auto group">
-                TELL ME ABOUT IT
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              <Button variant="neon" size="xl" className="w-full max-w-xs mx-auto group" asChild>
+                <Link to="/brand">
+                  TELL ME ABOUT IT
+                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                </Link>
               </Button>
             </div>
           </motion.div>
