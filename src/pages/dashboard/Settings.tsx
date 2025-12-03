@@ -1,11 +1,14 @@
-import { useState } from "react";
-import { User, Link2, Bell, Shield, Palette, Save } from "lucide-react";
+import { useState, useEffect } from "react";
+import { User, Link2, Bell, Shield, Save, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { motion } from "framer-motion";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
 
 const tabs = [
   { id: "profile", label: "Profile", icon: User },
@@ -14,15 +17,77 @@ const tabs = [
   { id: "privacy", label: "Privacy", icon: Shield },
 ];
 
-const socialAccounts = [
-  { name: "TikTok", handle: "@johndoe_creator", connected: true, followers: "45.2K" },
-  { name: "Instagram", handle: "@johndoe", connected: true, followers: "32.1K" },
-  { name: "YouTube", handle: "JohnDoeCreator", connected: true, followers: "18.5K" },
-  { name: "X (Twitter)", handle: null, connected: false, followers: null },
-];
-
 const Settings = () => {
+  const { user } = useAuth();
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("profile");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [profile, setProfile] = useState({
+    display_name: "",
+    bio: "",
+    website: "",
+    avatar_url: "",
+  });
+
+  useEffect(() => {
+    if (user) {
+      fetchProfile();
+    }
+  }, [user]);
+
+  const fetchProfile = async () => {
+    if (!user) return;
+
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (data) {
+      setProfile({
+        display_name: data.display_name || "",
+        bio: data.bio || "",
+        website: data.website || "",
+        avatar_url: data.avatar_url || "",
+      });
+    }
+    setLoading(false);
+  };
+
+  const saveProfile = async () => {
+    if (!user) return;
+    setSaving(true);
+
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        display_name: profile.display_name,
+        bio: profile.bio,
+        website: profile.website,
+      })
+      .eq("user_id", user.id);
+
+    if (error) {
+      toast({
+        title: "Error saving profile",
+        description: error.message,
+        variant: "destructive",
+      });
+    } else {
+      toast({ title: "Profile saved successfully!" });
+    }
+    setSaving(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="w-8 h-8 text-primary animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -78,7 +143,9 @@ const Settings = () => {
               {/* Avatar */}
               <div className="flex items-center gap-6">
                 <div className="w-24 h-24 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center">
-                  <span className="text-3xl font-bold text-primary-foreground">JD</span>
+                  <span className="text-3xl font-bold text-primary-foreground">
+                    {profile.display_name?.slice(0, 2).toUpperCase() || "CR"}
+                  </span>
                 </div>
                 <div>
                   <Button variant="cyber" size="sm">Upload Photo</Button>
@@ -89,20 +156,33 @@ const Settings = () => {
               {/* Form Fields */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="username">Username</Label>
-                  <Input id="username" defaultValue="johndoe_creator" className="bg-background" />
+                  <Label htmlFor="displayName">Display Name</Label>
+                  <Input 
+                    id="displayName" 
+                    value={profile.display_name}
+                    onChange={(e) => setProfile({ ...profile, display_name: e.target.value })}
+                    className="bg-background" 
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" defaultValue="john.doe@email.com" className="bg-background" />
+                  <Input 
+                    id="email" 
+                    type="email" 
+                    value={user?.email || ""} 
+                    disabled 
+                    className="bg-background" 
+                  />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="firstName">First Name</Label>
-                  <Input id="firstName" defaultValue="John" className="bg-background" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="lastName">Last Name</Label>
-                  <Input id="lastName" defaultValue="Doe" className="bg-background" />
+                <div className="space-y-2 md:col-span-2">
+                  <Label htmlFor="website">Website</Label>
+                  <Input 
+                    id="website" 
+                    value={profile.website}
+                    onChange={(e) => setProfile({ ...profile, website: e.target.value })}
+                    placeholder="https://yourwebsite.com"
+                    className="bg-background" 
+                  />
                 </div>
               </div>
 
@@ -111,27 +191,15 @@ const Settings = () => {
                 <textarea 
                   id="bio"
                   rows={3}
-                  defaultValue="Creator | Gamer | Tech Enthusiast 🎮"
+                  value={profile.bio}
+                  onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+                  placeholder="Tell us about yourself..."
                   className="w-full px-3 py-2 rounded-md border border-input bg-background text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 
-              <div className="space-y-2">
-                <Label>Category/Niche</Label>
-                <div className="flex flex-wrap gap-2">
-                  {["Gaming", "Tech", "Lifestyle"].map((cat) => (
-                    <Badge key={cat} className="bg-primary/20 text-primary cursor-pointer hover:bg-primary/30">
-                      {cat} ✕
-                    </Badge>
-                  ))}
-                  <Badge variant="outline" className="cursor-pointer hover:border-primary">
-                    + Add
-                  </Badge>
-                </div>
-              </div>
-
-              <Button variant="neon" className="gap-2">
-                <Save className="w-4 h-4" />
+              <Button variant="neon" className="gap-2" onClick={saveProfile} disabled={saving}>
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 Save Changes
               </Button>
             </div>
@@ -144,7 +212,12 @@ const Settings = () => {
               <p className="text-muted-foreground">Link your social accounts to auto-fetch stats and enable submissions</p>
               
               <div className="space-y-4">
-                {socialAccounts.map((account) => (
+                {[
+                  { name: "TikTok", connected: false },
+                  { name: "Instagram", connected: false },
+                  { name: "YouTube", connected: false },
+                  { name: "X (Twitter)", connected: false },
+                ].map((account) => (
                   <div 
                     key={account.name}
                     className="flex items-center gap-4 p-4 rounded-lg bg-muted/30 border border-border"
@@ -154,22 +227,9 @@ const Settings = () => {
                     </div>
                     <div className="flex-1">
                       <p className="font-medium text-foreground">{account.name}</p>
-                      {account.connected ? (
-                        <p className="text-sm text-muted-foreground">
-                          {account.handle} • {account.followers} followers
-                        </p>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">Not connected</p>
-                      )}
+                      <p className="text-sm text-muted-foreground">Not connected</p>
                     </div>
-                    {account.connected ? (
-                      <div className="flex items-center gap-2">
-                        <Badge className="bg-primary/20 text-primary">Connected</Badge>
-                        <Button variant="ghost" size="sm">Disconnect</Button>
-                      </div>
-                    ) : (
-                      <Button variant="neon" size="sm">Connect</Button>
-                    )}
+                    <Button variant="neon" size="sm">Connect</Button>
                   </div>
                 ))}
               </div>
