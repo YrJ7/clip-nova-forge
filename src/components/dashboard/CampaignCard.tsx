@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 interface CampaignCardProps {
+  id?: string;
   title: string;
   brand: string;
   brandLogo?: string;
@@ -12,6 +13,7 @@ interface CampaignCardProps {
   participants: number;
   tags: string[];
   featured?: boolean;
+  onSubmit?: () => void;
 }
 
 const CampaignCard = ({
@@ -24,6 +26,7 @@ const CampaignCard = ({
   participants,
   tags,
   featured = false,
+  onSubmit,
 }: CampaignCardProps) => {
   return (
     <div className={`cyber-card p-5 group hover:border-primary/50 transition-all duration-300 ${featured ? 'border-primary/30 bg-primary/5' : ''}`}>
@@ -78,7 +81,7 @@ const CampaignCard = ({
         </div>
       </div>
 
-      {/* Reward Type Badge */}
+      {/* Reward Type Badge & Actions */}
       <div className="flex items-center justify-between">
         <Badge 
           variant="outline" 
@@ -88,11 +91,17 @@ const CampaignCard = ({
             ${rewardType === 'viral' && 'border-primary/50 text-primary bg-primary/10'}
           `}
         >
-          {rewardType === 'fixed' && '💰 Fixed Reward'}
+          {rewardType === 'fixed' && '💰 Fixed'}
           {rewardType === 'contest' && '🏆 Contest'}
-          {rewardType === 'viral' && '🔥 Viral Bonus'}
+          {rewardType === 'viral' && '🔥 Viral'}
         </Badge>
-        <Button variant="cyber" size="sm">View Details</Button>
+        <div className="flex gap-2">
+          {onSubmit && (
+            <Button variant="neon" size="sm" onClick={onSubmit}>
+              Submit Clip
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );
