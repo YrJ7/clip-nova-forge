@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Save, Eye, Rocket } from "lucide-react";
+import { ArrowLeft, ArrowRight, Save, Eye, Rocket, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import StepBasicInfo from "@/components/campaign-wizard/StepBasicInfo";
 import StepRewards from "@/components/campaign-wizard/StepRewards";
 import StepRequirements from "@/components/campaign-wizard/StepRequirements";
@@ -71,8 +73,11 @@ const steps = [
 const CreateCampaign = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
   const [campaignData, setCampaignData] = useState<CampaignData>(initialData);
+  const [saving, setSaving] = useState(false);
+  const [launching, setLaunching] = useState(false);
 
   const updateData = (updates: Partial<CampaignData>) => {
     setCampaignData((prev) => ({ ...prev, ...updates }));
@@ -90,19 +95,140 @@ const CreateCampaign = () => {
     }
   };
 
-  const saveDraft = () => {
-    toast({
-      title: "Draft Saved",
-      description: "Your campaign has been saved as a draft.",
-    });
+  const prepareCampaignPayload = (status: "draft" | "active") => {
+    return {
+      brand_id: user?.id,
+      title: campaignData.title,
+      description: campaignData.description,
+      goal: campaignData.goal,
+      reference_videos: campaignData.referenceVideos.filter(v => v.trim() !== ""),
+      reward_type: campaignData.rewardType,
+      fixed_reward: campaignData.fixedReward,
+      contest_prizes: campaignData.contestPrizes,
+      viral_bonus: campaignData.viralBonus,
+      min_length: campaignData.minLength,
+      max_length: campaignData.maxLength,
+      hashtags: campaignData.hashtags,
+      mentions: campaignData.mentions,
+      music_restriction: campaignData.musicRestriction,
+      specific_music: campaignData.specificMusic,
+      submission_limit: campaignData.submissionLimit,
+      platforms: campaignData.platforms,
+      start_date: campaignData.startDate?.toISOString() || null,
+      end_date: campaignData.endDate?.toISOString() || null,
+      status: status,
+    };
   };
 
-  const launchCampaign = () => {
-    toast({
-      title: "Campaign Launched!",
-      description: "Your campaign is now live and visible to creators.",
-    });
-    navigate("/brand/campaigns");
+  const saveDraft = async () => {
+    if (!user) {
+      toast({
+        title: "Not logged in",
+        description: "Please log in to save campaigns",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!campaignData.title.trim()) {
+      toast({
+        title: "Title required",
+        description: "Please add a campaign title before saving",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setSaving(true);
+    const payload = prepareCampaignPayload("draft");
+
+    const { error } = await supabase.from("campaigns").insert(payload);
+
+    if (error) {
+      console.error("Error saving draft:", error);
+      toast({
+        title: "Save failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    } else {
+      toast({
+        title: "Draft Saved",
+        description: "Your campaign has been saved as a draft.",
+      });
+      navigate("/brand/campaigns");
+    }
+    setSaving(false);
+  };
+
+  const validateCampaign = () => {
+    if (!campaignData.title.trim()) {
+      toast({
+        title: "Title required",
+        description: "Please add a campaign title",
+        variant: "destructive",
+      });
+      return false;
+    }
+    if (!campaignData.description.trim()) {
+      toast({
+        title: "Description required",
+        description: "Please add a campaign description",
+        variant: "destructive",
+      });
+      return false;
+    }
+    if (campaignData.platforms.length === 0) {
+      toast({
+        title: "Platform required",
+        description: "Please select at least one platform",
+        variant: "destructive",
+      });
+      return false;
+    }
+    if (!campaignData.startDate || !campaignData.endDate) {
+      toast({
+        title: "Dates required",
+        description: "Please set start and end dates",
+        variant: "destructive",
+      });
+      return false;
+    }
+    return true;
+  };
+
+  const launchCampaign = async () => {
+    if (!user) {
+      toast({
+        title: "Not logged in",
+        description: "Please log in to launch campaigns",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!validateCampaign()) return;
+
+    setLaunching(true);
+    const payload = prepareCampaignPayload("active");
+
+    const { error } = await supabase.from("campaigns").insert(payload);
+
+    if (error) {
+      console.error("Error launching campaign:", error);
+      toast({
+        title: "Launch failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    } else {
+      toast({
+        title: "Campaign Launched!",
+        description: "Your campaign is now live and visible to creators.",
+      });
+      navigate("/brand/campaigns");
+    }
+    setLaunching(false);
   };
 
   const renderStep = () => {
@@ -135,8 +261,18 @@ const CreateCampaign = () => {
             <span>Back to Campaigns</span>
           </button>
           <div className="flex items-center gap-3">
-            <Button variant="outline" size="sm" onClick={saveDraft} className="gap-2">
-              <Save className="w-4 h-4" />
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={saveDraft} 
+              className="gap-2"
+              disabled={saving}
+            >
+              {saving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
               Save Draft
             </Button>
           </div>
@@ -198,9 +334,18 @@ const CreateCampaign = () => {
                 <Eye className="w-4 h-4" />
                 Preview
               </Button>
-              <Button variant="neon" onClick={launchCampaign} className="gap-2">
-                <Rocket className="w-4 h-4" />
-                Launch Campaign
+              <Button 
+                variant="neon" 
+                onClick={launchCampaign} 
+                className="gap-2"
+                disabled={launching}
+              >
+                {launching ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Rocket className="w-4 h-4" />
+                )}
+                {launching ? "Launching..." : "Launch Campaign"}
               </Button>
             </div>
           ) : (
