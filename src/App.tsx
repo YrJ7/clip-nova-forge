@@ -12,6 +12,13 @@ import MySubmissions from "./pages/dashboard/MySubmissions";
 import Earnings from "./pages/dashboard/Earnings";
 import Analytics from "./pages/dashboard/Analytics";
 import Settings from "./pages/dashboard/Settings";
+import BrandLayout from "./components/brand-dashboard/BrandLayout";
+import BrandOverview from "./pages/brand/BrandOverview";
+import MyCampaigns from "./pages/brand/MyCampaigns";
+import SubmissionsReview from "./pages/brand/SubmissionsReview";
+import BrandPayouts from "./pages/brand/BrandPayouts";
+import BrandAnalytics from "./pages/brand/BrandAnalytics";
+import BrandSettings from "./pages/brand/BrandSettings";
 
 const queryClient = new QueryClient();
 
@@ -32,6 +39,16 @@ const App = () => (
             <Route path="earnings" element={<Earnings />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="settings" element={<Settings />} />
+          </Route>
+
+          {/* Brand Dashboard Routes */}
+          <Route path="/brand" element={<BrandLayout />}>
+            <Route index element={<BrandOverview />} />
+            <Route path="campaigns" element={<MyCampaigns />} />
+            <Route path="submissions" element={<SubmissionsReview />} />
+            <Route path="payouts" element={<BrandPayouts />} />
+            <Route path="analytics" element={<BrandAnalytics />} />
+            <Route path="settings" element={<BrandSettings />} />
           </Route>
           
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
