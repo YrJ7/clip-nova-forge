@@ -1,24 +1,118 @@
-import { Search, Filter, DollarSign, CreditCard, Clock, CheckCircle, ArrowUpRight, Download } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Search, Filter, DollarSign, CreditCard, Clock, CheckCircle, ArrowUpRight, Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import StatCard from "@/components/dashboard/StatCard";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
 
-const payoutHistory = [
-  { id: 1, creator: "@gaming_pro", campaign: "Summer Challenge 2024", amount: "$250", type: "contest", status: "completed", date: "Nov 25, 2024" },
-  { id: 2, creator: "@tech_sarah", campaign: "Product Launch", amount: "$100", type: "fixed", status: "completed", date: "Nov 24, 2024" },
-  { id: 3, creator: "@lifestyle_max", campaign: "Summer Challenge 2024", amount: "$500", type: "viral", status: "pending", date: "Nov 23, 2024" },
-  { id: 4, creator: "@fitness_jane", campaign: "Workout Series", amount: "$75", type: "fixed", status: "processing", date: "Nov 22, 2024" },
-  { id: 5, creator: "@foodie_mike", campaign: "Holiday Special", amount: "$300", type: "contest", status: "completed", date: "Nov 20, 2024" },
-];
-
-const pendingPayouts = [
-  { id: 1, creator: "@lifestyle_max", amount: "$500", campaign: "Summer Challenge 2024", reason: "1st Place Winner" },
-  { id: 2, creator: "@gaming_pro", amount: "$200", campaign: "Summer Challenge 2024", reason: "Viral Bonus (250K+ views)" },
-  { id: 3, creator: "@new_creator", amount: "$50", campaign: "Product Launch", reason: "Fixed Reward" },
-];
+interface Payout {
+  id: string;
+  creator_id: string;
+  creator_name: string;
+  campaign_id: string;
+  campaign_title: string;
+  amount: number;
+  type: string;
+  status: string;
+  date: string;
+}
 
 const BrandPayouts = () => {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(true);
+  const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [stats, setStats] = useState({
+    totalPaid: 0,
+    pending: 0,
+    pendingCount: 0,
+  });
+
+  useEffect(() => {
+    if (user) {
+      fetchPayouts();
+    }
+  }, [user]);
+
+  const fetchPayouts = async () => {
+    if (!user) return;
+
+    // Get campaigns
+    const { data: campaigns } = await supabase
+      .from("campaigns")
+      .select("id, title, fixed_reward, reward_type")
+      .eq("brand_id", user.id);
+
+    if (!campaigns || campaigns.length === 0) {
+      setLoading(false);
+      return;
+    }
+
+    const campaignIds = campaigns.map(c => c.id);
+    const campaignMap = Object.fromEntries(campaigns.map(c => [c.id, { title: c.title, fixed_reward: c.fixed_reward, reward_type: c.reward_type }]));
+
+    // Get all submissions (these represent payouts)
+    const { data: submissions } = await supabase
+      .from("submissions")
+      .select("*")
+      .in("campaign_id", campaignIds)
+      .order("created_at", { ascending: false });
+
+    if (submissions && submissions.length > 0) {
+      // Get creator names
+      const creatorIds = [...new Set(submissions.map(s => s.creator_id))];
+      const { data: profiles } = await supabase
+        .from("profiles")
+        .select("user_id, display_name")
+        .in("user_id", creatorIds);
+
+      const profileMap = Object.fromEntries(
+        (profiles || []).map(p => [p.user_id, p.display_name || "Creator"])
+      );
+
+      const payoutsList: Payout[] = submissions.map(s => {
+        const campaign = campaignMap[s.campaign_id];
+        const isPaid = s.status === "approved" || s.status === "trending";
+        return {
+          id: s.id,
+          creator_id: s.creator_id,
+          creator_name: profileMap[s.creator_id] || "Creator",
+          campaign_id: s.campaign_id,
+          campaign_title: campaign?.title || "Campaign",
+          amount: (campaign?.fixed_reward || 0) + (s.bonus_amount || 0),
+          type: campaign?.reward_type || "fixed",
+          status: isPaid ? "completed" : s.status === "pending" ? "pending" : "rejected",
+          date: new Date(s.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+        };
+      }).filter(p => p.status !== "rejected");
+
+      setPayouts(payoutsList);
+
+      // Calculate stats
+      const totalPaid = payoutsList.filter(p => p.status === "completed").reduce((sum, p) => sum + p.amount, 0);
+      const pending = payoutsList.filter(p => p.status === "pending").reduce((sum, p) => sum + p.amount, 0);
+      const pendingCount = payoutsList.filter(p => p.status === "pending").length;
+
+      setStats({ totalPaid, pending, pendingCount });
+    }
+
+    setLoading(false);
+  };
+
+  const pendingPayouts = payouts.filter(p => p.status === "pending");
+  const completedPayouts = payouts.filter(p => p.status === "completed");
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="w-8 h-8 text-accent animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -32,10 +126,6 @@ const BrandPayouts = () => {
             <Download className="w-4 h-4" />
             Export
           </Button>
-          <Button variant="neon" className="gap-2 bg-accent hover:bg-accent/90">
-            <CreditCard className="w-4 h-4" />
-            Add Credits
-          </Button>
         </div>
       </div>
 
@@ -44,29 +134,29 @@ const BrandPayouts = () => {
         <StatCard
           icon={DollarSign}
           label="Total Budget"
-          value="$15,000"
-          change="This quarter"
+          value={`$${stats.totalPaid + stats.pending}`}
+          change="All campaigns"
           changeType="neutral"
         />
         <StatCard
           icon={ArrowUpRight}
           label="Total Paid"
-          value="$8,500"
-          change="56.7%"
+          value={`$${stats.totalPaid}`}
+          change="Approved submissions"
           changeType="positive"
         />
         <StatCard
           icon={Clock}
           label="Pending"
-          value="$750"
-          change="3 payouts"
+          value={`$${stats.pending}`}
+          change={`${stats.pendingCount} payouts`}
           changeType="neutral"
         />
         <StatCard
           icon={CreditCard}
-          label="Available Balance"
-          value="$5,750"
-          change="Ready to use"
+          label="Completed"
+          value={completedPayouts.length.toString()}
+          change="Payouts"
           changeType="positive"
         />
       </div>
@@ -80,31 +170,38 @@ const BrandPayouts = () => {
               {pendingPayouts.length} pending
             </Badge>
           </div>
-          <div className="space-y-4">
-            {pendingPayouts.map((payout) => (
-              <div key={payout.id} className="p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
-                      <span className="text-accent font-bold text-sm">
-                        {payout.creator.slice(1, 3).toUpperCase()}
-                      </span>
+          {pendingPayouts.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No pending payouts
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {pendingPayouts.slice(0, 3).map((payout) => (
+                <div key={payout.id} className="p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
+                        <span className="text-accent font-bold text-sm">
+                          {payout.creator_name.slice(0, 2).toUpperCase()}
+                        </span>
+                      </div>
+                      <div>
+                        <p className="font-medium text-foreground">{payout.creator_name}</p>
+                        <p className="text-xs text-muted-foreground">{payout.campaign_title}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="font-medium text-foreground">{payout.creator}</p>
-                      <p className="text-xs text-muted-foreground">{payout.campaign}</p>
-                    </div>
+                    <p className="text-lg font-bold text-accent">${payout.amount}</p>
                   </div>
-                  <p className="text-lg font-bold text-accent">{payout.amount}</p>
+                  <p className="text-sm text-muted-foreground mb-3">Awaiting review</p>
+                  <div className="flex gap-2">
+                    <Button variant="cyber" size="sm" className="flex-1" asChild>
+                      <a href="/brand/submissions">Review</a>
+                    </Button>
+                  </div>
                 </div>
-                <p className="text-sm text-muted-foreground mb-3">{payout.reason}</p>
-                <div className="flex gap-2">
-                  <Button variant="neon" size="sm" className="flex-1 bg-accent hover:bg-accent/90">Approve</Button>
-                  <Button variant="outline" size="sm" className="flex-1">Reject</Button>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Payout History */}
@@ -116,72 +213,69 @@ const BrandPayouts = () => {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input placeholder="Search..." className="pl-10 bg-muted border-border h-9" />
               </div>
-              <Button variant="outline" size="sm" className="gap-2">
-                <Filter className="w-4 h-4" />
-                Filter
-              </Button>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Creator</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Campaign</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Type</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Amount</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Status</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {payoutHistory.map((payout) => (
-                  <tr key={payout.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors">
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center">
-                          <span className="text-accent font-bold text-xs">
-                            {payout.creator.slice(1, 3).toUpperCase()}
-                          </span>
-                        </div>
-                        <span className="font-medium text-foreground">{payout.creator}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-muted-foreground">{payout.campaign}</td>
-                    <td className="py-3 px-4">
-                      <Badge 
-                        variant="outline"
-                        className={
-                          payout.type === "fixed" ? "border-blue-500/50 text-blue-400 bg-blue-500/10" :
-                          payout.type === "contest" ? "border-purple-500/50 text-purple-400 bg-purple-500/10" :
-                          "border-accent/50 text-accent bg-accent/10"
-                        }
-                      >
-                        {payout.type}
-                      </Badge>
-                    </td>
-                    <td className="py-3 px-4 font-semibold text-foreground">{payout.amount}</td>
-                    <td className="py-3 px-4">
-                      <Badge 
-                        variant="outline"
-                        className={
-                          payout.status === "completed" ? "border-accent/50 text-accent bg-accent/10" :
-                          payout.status === "pending" ? "border-yellow-500/50 text-yellow-400 bg-yellow-500/10" :
-                          "border-blue-500/50 text-blue-400 bg-blue-500/10"
-                        }
-                      >
-                        {payout.status === "completed" && <CheckCircle className="w-3 h-3 mr-1" />}
-                        {payout.status === "processing" && <Clock className="w-3 h-3 mr-1" />}
-                        {payout.status}
-                      </Badge>
-                    </td>
-                    <td className="py-3 px-4 text-muted-foreground">{payout.date}</td>
+          {completedPayouts.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No completed payouts yet
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Creator</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Campaign</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Type</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Amount</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Status</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Date</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {completedPayouts.map((payout) => (
+                    <tr key={payout.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors">
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center">
+                            <span className="text-accent font-bold text-xs">
+                              {payout.creator_name.slice(0, 2).toUpperCase()}
+                            </span>
+                          </div>
+                          <span className="font-medium text-foreground">{payout.creator_name}</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-muted-foreground truncate max-w-[150px]">{payout.campaign_title}</td>
+                      <td className="py-3 px-4">
+                        <Badge 
+                          variant="outline"
+                          className={
+                            payout.type === "fixed" ? "border-blue-500/50 text-blue-400 bg-blue-500/10" :
+                            payout.type === "contest" ? "border-purple-500/50 text-purple-400 bg-purple-500/10" :
+                            "border-accent/50 text-accent bg-accent/10"
+                          }
+                        >
+                          {payout.type}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-foreground">${payout.amount}</td>
+                      <td className="py-3 px-4">
+                        <Badge 
+                          variant="outline"
+                          className="border-accent/50 text-accent bg-accent/10"
+                        >
+                          <CheckCircle className="w-3 h-3 mr-1" />
+                          completed
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-4 text-muted-foreground">{payout.date}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>
