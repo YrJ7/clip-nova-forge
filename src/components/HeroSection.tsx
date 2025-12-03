@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { Button } from "./ui/button";
 import { ArrowRight, Users, Briefcase } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const HeroSection = () => {
   return (
@@ -55,9 +56,11 @@ const HeroSection = () => {
                 CREATING VIRAL CONTENT."
               </p>
 
-              <Button variant="neon" size="xl" className="w-full max-w-xs mx-auto group">
-                LET'S GET TRENDING
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              <Button variant="neon" size="xl" className="w-full max-w-xs mx-auto group" asChild>
+                <Link to="/dashboard">
+                  LET'S GET TRENDING
+                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                </Link>
               </Button>
             </div>
           </motion.div>
